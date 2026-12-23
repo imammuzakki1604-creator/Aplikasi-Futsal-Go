@@ -1,0 +1,287 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'gitinggamer345@gmail.com';
+    }
+
+    function isApprovedCoach() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'COACH';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.role in ['MEMBER', 'COACH_PENDING', 'COACH', 'OWNER'] &&
+             (!('preferredPosition' in data) || (data.preferredPosition is string && data.preferredPosition.size() <= 40)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBooking(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.bookingCode is string && data.bookingCode.size() >= 3 && data.bookingCode.size() <= 32 &&
+             data.courtId is string && data.courtId.size() >= 1 && data.courtId.size() <= 32 &&
+             data.courtName is string && data.courtName.size() >= 1 && data.courtName.size() <= 80 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+             data.timeSlots is list && data.timeSlots.size() >= 1 && data.timeSlots.size() <= 8 &&
+             data.timeSlots[0] is string &&
+             data.totalPrice is int && data.totalPrice >= 0 && data.totalPrice <= 10000000 &&
+             data.status in ['PENDING_PAYMENT', 'AWAITING_VERIFICATION', 'CONFIRMED', 'COMPLETED', 'CANCELLED'] &&
+             (!('paymentProofName' in data) || (data.paymentProofName is string && data.paymentProofName.size() <= 200)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTrainingLog(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.skillCategory in ['Shooting', 'Dribbling', 'Passing', 'Stamina', 'Kecepatan'] &&
+             data.score is int && data.score >= 0 && data.score <= 100 &&
+             data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 300 &&
+             data.notes is string && data.notes.size() <= 500 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAiProgram(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.goal is string && data.goal.size() >= 1 && data.goal.size() <= 120 &&
+             data.level is string && data.level.size() >= 1 && data.level.size() <= 40 &&
+             data.frequency is string && data.frequency.size() >= 1 && data.frequency.size() <= 40 &&
+             data.durationLabel is string && data.durationLabel.size() >= 1 && data.durationLabel.size() <= 40 &&
+             data.focusSummary is string && data.focusSummary.size() <= 500 &&
+             data.drills is list && data.drills.size() >= 1 && data.drills.size() <= 10 &&
+             data.drills[0] is string &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 400 &&
+             data.category in ['PAYMENT', 'EVALUATION', 'BOOKING', 'TRAINING'] &&
+             data.read is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEvaluation(data) {
+      return data.memberUid is string && data.memberUid.size() <= 128 &&
+             data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80 &&
+             data.skillCategory is string && data.skillCategory.size() >= 1 && data.skillCategory.size() <= 60 &&
+             data.memberScore is int && data.memberScore >= 0 && data.memberScore <= 100 &&
+             data.memberDurationMinutes is int && data.memberDurationMinutes >= 1 && data.memberDurationMinutes <= 300 &&
+             data.dateLabel is string && data.dateLabel.size() >= 1 && data.dateLabel.size() <= 60 &&
+             data.status in ['PENDING', 'EVALUATED'] &&
+             (!('coachName' in data) || (data.coachName is string && data.coachName.size() <= 80)) &&
+             (!('coachScore' in data) || (data.coachScore is int && data.coachScore >= 0 && data.coachScore <= 100)) &&
+             (!('coachNotes' in data) || (data.coachNotes is string && data.coachNotes.size() <= 600)) &&
+             (!('coachSuggestion' in data) || (data.coachSuggestion is string && data.coachSuggestion.size() <= 400)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCoachApplication(data) {
+      return data.userId is string && data.userId.size() <= 128 &&
+             data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 80 &&
+             data.specialty is string && data.specialty.size() >= 1 && data.specialty.size() <= 160 &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isVerifiedAdmin());
+      allow list: if isVerifiedAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role in ['MEMBER', 'COACH_PENDING'] &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'role', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'role', 'preferredPosition', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (isOwner(userId) &&
+                          incoming().role == existing().role &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredPosition', 'updatedAt'])) ||
+                         (isVerifiedAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'preferredPosition', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /bookings/{bookingId} {
+        allow get: if isValidId(userId) && isValidId(bookingId) && (isOwner(userId) || isVerifiedAdmin());
+        allow list: if isOwner(userId) || isVerifiedAdmin();
+
+        allow create: if isValidId(userId) && isValidId(bookingId) &&
+                         isOwner(userId) &&
+                         isValidBooking(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status in ['PENDING_PAYMENT', 'AWAITING_VERIFICATION'] &&
+                         incoming().keys().hasAll(['userId', 'bookingCode', 'courtId', 'courtName', 'dateLabel', 'timeSlots', 'totalPrice', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'bookingCode', 'courtId', 'courtName', 'dateLabel', 'timeSlots', 'totalPrice', 'status', 'paymentProofName', 'createdAt', 'updatedAt']);
+
+        allow update: if isValidId(userId) && isValidId(bookingId) &&
+                         isValidBooking(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           (isOwner(userId) &&
+                            existing().status in ['PENDING_PAYMENT', 'AWAITING_VERIFICATION'] &&
+                            incoming().status in ['AWAITING_VERIFICATION', 'CANCELLED'] &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentProofName', 'updatedAt'])) ||
+                           (isVerifiedAdmin() &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentProofName', 'updatedAt']))
+                         );
+
+        allow delete: if isValidId(userId) && isValidId(bookingId) && isOwner(userId);
+      }
+
+      match /trainingLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && (isOwner(userId) || isVerifiedAdmin());
+        allow list: if isOwner(userId) || isVerifiedAdmin();
+
+        allow create: if isValidId(userId) && isValidId(logId) &&
+                         isOwner(userId) &&
+                         isValidTrainingLog(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'skillCategory', 'score', 'durationMinutes', 'notes', 'dateLabel', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'skillCategory', 'score', 'durationMinutes', 'notes', 'dateLabel', 'createdAt', 'updatedAt']);
+
+        allow update: if isValidId(userId) && isValidId(logId) &&
+                         isOwner(userId) &&
+                         isValidTrainingLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['skillCategory', 'score', 'durationMinutes', 'notes', 'dateLabel', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      match /aiPrograms/{programId} {
+        allow get: if isValidId(userId) && isValidId(programId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) && isValidId(programId) &&
+                         isOwner(userId) &&
+                         isValidAiProgram(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'goal', 'level', 'frequency', 'durationLabel', 'focusSummary', 'drills', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'goal', 'level', 'frequency', 'durationLabel', 'focusSummary', 'drills', 'createdAt', 'updatedAt']);
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(programId) && isOwner(userId);
+      }
+
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+        allow list: if isOwner(userId);
+
+        allow create: if isValidId(userId) && isValidId(notifId) &&
+                         isOwner(userId) &&
+                         isValidNotification(incoming()) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'body', 'category', 'read', 'createdAt', 'updatedAt']);
+
+        allow update: if isValidId(userId) && isValidId(notifId) &&
+                         isOwner(userId) &&
+                         isValidNotification(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+
+        allow delete: if isValidId(userId) && isValidId(notifId) && isOwner(userId);
+      }
+    }
+
+    match /evaluations/{evalId} {
+      allow get: if isValidId(evalId) && isSignedIn() && (existing().memberUid == request.auth.uid || isApprovedCoach() || isVerifiedAdmin());
+      allow list: if isSignedIn() && (resource.data.memberUid == request.auth.uid || isApprovedCoach() || isVerifiedAdmin());
+
+      allow create: if isValidId(evalId) &&
+                       isSignedIn() &&
+                       isValidEvaluation(incoming()) &&
+                       incoming().memberUid == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['memberUid', 'memberName', 'skillCategory', 'memberScore', 'memberDurationMinutes', 'dateLabel', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['memberUid', 'memberName', 'skillCategory', 'memberScore', 'memberDurationMinutes', 'dateLabel', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(evalId) &&
+                       isSignedIn() &&
+                       isValidEvaluation(incoming()) &&
+                       incoming().memberUid == existing().memberUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isVerifiedAdmin() || isApprovedCoach()) &&
+                       incoming().status == 'EVALUATED' &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'coachName', 'coachScore', 'coachNotes', 'coachSuggestion', 'updatedAt']);
+
+      allow delete: if isValidId(evalId) && (isVerifiedAdmin() || (isSignedIn() && existing().memberUid == request.auth.uid));
+    }
+
+    match /coachApplications/{appId} {
+      allow get: if isValidId(appId) && isSignedIn() && (existing().userId == request.auth.uid || isVerifiedAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isVerifiedAdmin());
+
+      allow create: if isValidId(appId) &&
+                       isSignedIn() &&
+                       isValidCoachApplication(incoming()) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().keys().hasAll(['userId', 'applicantName', 'specialty', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'applicantName', 'specialty', 'status', 'createdAt', 'updatedAt']);
+
+      allow update: if isValidId(appId) &&
+                       isVerifiedAdmin() &&
+                       isValidCoachApplication(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isValidId(appId) && isSignedIn() && (existing().userId == request.auth.uid || isVerifiedAdmin());
+    }
+  }
+}

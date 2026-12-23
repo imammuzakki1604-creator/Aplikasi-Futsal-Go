@@ -1,0 +1,6 @@
+{
+  "name": "FutsalGo",
+  "description": "Aplikasi booking lapangan futsal, tiket QR offline, program latihan dasar dan personal FutsalAI, evaluasi coach, serta dashboard owner.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
